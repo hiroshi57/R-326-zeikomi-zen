@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>消費税 計算 — 税抜↔税込の変換と消費税額を即計算（10%/8%対応）</title>
+<style>
+  :root{--bg:#0f1117;--card:#1a1d27;--card2:#232734;--ink:#e8eaf0;--sub:#9aa3b8;--accent:#5b8cff;--accent2:#3ad29f;--line:#2c3142;--warn:#ffb454}
+  @media (prefers-color-scheme:light){:root{--bg:#f5f6fa;--card:#fff;--card2:#eef1f7;--ink:#1a1d27;--sub:#5a6378;--line:#e2e6ef}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;line-height:1.6}
+  header{max-width:760px;margin:0 auto;padding:28px 20px 6px}
+  h1{font-size:1.5rem;margin:0 0 4px}.lead{color:var(--sub);font-size:.92rem;margin:0}
+  main{max-width:760px;margin:0 auto;padding:12px 20px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:16px 0}
+  label{display:block;font-size:.85rem;color:var(--sub);margin:10px 0 4px}
+  input,select{width:100%;padding:10px 12px;background:var(--card2);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:1rem}
+  .row2{display:flex;gap:12px}.row2>div{flex:1}
+  .seg{display:flex;gap:8px;margin-top:4px}
+  .seg button{flex:1;cursor:pointer;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:8px;padding:9px 0;font-weight:600;font-size:.9rem}
+  .seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.act{cursor:pointer;border:none;border-radius:9px;padding:11px 20px;font-weight:600;background:var(--accent);color:#fff;margin-top:14px;width:100%}
+  .btn-ghost{background:var(--card2);color:var(--ink);border:1px solid var(--line);cursor:pointer;border-radius:8px;padding:8px 12px;font-weight:600;width:auto}
+  .big{text-align:center;padding:10px 0}
+  .big .n{font-size:2rem;font-weight:800;color:var(--accent2)}
+  .big .u{color:var(--sub);font-size:.85rem}
+  .res-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+  .res-row .k{color:var(--sub);font-size:.9rem}.res-row .v{font-weight:700;font-variant-numeric:tabular-nums}
+  .hint{color:var(--sub);font-size:.78rem;margin-top:4px}
+  .foot{color:var(--sub);font-size:.8rem;text-align:center;margin-top:20px}
+  .disc{color:var(--sub);font-size:.8rem;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧾 消費税 計算</h1>
+  <p class="lead">金額を入れて「税抜→税込」か「税込→税抜」を選ぶと、消費税額と変換後の金額を計算します。税率10%／軽減税率8%に対応。入力は端末内のみ・外部送信なし。</p>
+</header>
+<main>
+  <div class="card">
+    <label>金額（円）</label>
+    <input type="number" id="amount" inputmode="numeric" placeholder="例: 1000">
+
+    <label>入力した金額は？</label>
+    <div class="seg" id="segMode">
+      <button data-v="ex" class="on">税抜きの金額</button>
+      <button data-v="in">税込みの金額</button>
+    </div>
+    <p class="hint" id="modeHint">税抜き金額から税込み金額と消費税額を求めます。</p>
+
+    <label>税率</label>
+    <div class="seg" id="segRate">
+      <button data-v="10" class="on">10%（標準）</button>
+      <button data-v="8">8%（軽減税率）</button>
+    </div>
+    <p class="hint">軽減税率8%は、飲食料品（酒類・外食を除く）や定期購読の新聞などが対象です。</p>
+
+    <label>1円未満の端数処理</label>
+    <div class="seg" id="segRound">
+      <button data-v="floor" class="on">切り捨て</button>
+      <button data-v="round">四捨五入</button>
+      <button data-v="ceil">切り上げ</button>
+    </div>
+    <p class="hint">端数処理の方法は事業者が選べるため法律上一つに定まりません。相手先の処理に合わせて選んでください。</p>
+
+    <button class="act" id="calc">計算する</button>
+  </div>
+
+  <div class="card" id="res" style="display:none">
+    <div class="big"><div class="n" id="main"></div><div class="u" id="mainLabel"></div></div>
+    <div class="res-row"><span class="k">税抜き金額</span><span class="v" id="ex"></span></div>
+    <div class="res-row"><span class="k">消費税額</span><span class="v" id="tax"></span></div>
+    <div class="res-row"><span class="k">税込み金額</span><span class="v" id="in"></span></div>
+    <div style="margin-top:12px"><button class="btn-ghost" id="copy">結果をコピー</button></div>
+    <div class="disc">※ 税込み＝税抜き×(1+税率)、税抜き＝税込み÷(1+税率)、消費税額＝税込み−税抜きで計算した概算です。端数処理の方法や、複数商品の合計に対する端数処理のタイミングによって、請求書の実額と1円単位でずれる場合があります。</div>
+  </div>
+  <p class="foot">完全オフライン。入力内容は外部に送信されません。</p>
+</main>
+<script>
+(function(){
+  "use strict";
+  var $=function(id){return document.getElementById(id);};
+  var mode="ex", rate=10, rounding="floor";
+
+  function setupSeg(segId, cb){
+    var seg=$(segId);
+    seg.addEventListener("click",function(e){
+      var b=e.target.closest("button"); if(!b)return;
+      Array.prototype.forEach.call(seg.querySelectorAll("button"),function(x){x.classList.remove("on");});
+      b.classList.add("on");
+      cb(b.getAttribute("data-v"));
+    });
+  }
+  setupSeg("segMode",function(v){
+    mode=v;
+    $("modeHint").textContent = (v==="ex")
+      ? "税抜き金額から税込み金額と消費税額を求めます。"
+      : "税込み金額から税抜き金額と消費税額を求めます。";
+  });
+  setupSeg("segRate",function(v){rate=parseInt(v,10);});
+  setupSeg("segRound",function(v){rounding=v;});
+
+  function applyRound(x){
+    // 端数処理の前に小数第4位で丸め、浮動小数点誤差（例: 1100/1.1=999.999…）を吸収する。
+    x=Math.round(x*10000)/10000;
+    if(rounding==="ceil") return Math.ceil(x);
+    if(rounding==="round") return Math.round(x);
+    return Math.floor(x);
+  }
+  function yen(x){return "¥"+x.toLocaleString("ja-JP");}
+
+  $("calc").addEventListener("click",function(){
+    var amount=parseFloat($("amount").value);
+    if(isNaN(amount)||amount<0) return;
+    var r=rate/100, exAmt, inAmt, tax;
+
+    if(mode==="ex"){
+      // 入力＝税抜き。消費税額を端数処理し、税込み＝税抜き＋消費税額。
+      exAmt=Math.round(amount); // 入力金額はそのまま（円単位の整数想定）
+      tax=applyRound(exAmt*r);
+      inAmt=exAmt+tax;
+    } else {
+      // 入力＝税込み。税抜き＝税込み÷(1+税率)を端数処理し、消費税額＝税込み−税抜き。
+      inAmt=Math.round(amount);
+      exAmt=applyRound(inAmt/(1+r));
+      tax=inAmt-exAmt;
+    }
+
+    $("ex").textContent=yen(exAmt);
+    $("tax").textContent=yen(tax)+"（"+rate+"%）";
+    $("in").textContent=yen(inAmt);
+
+    if(mode==="ex"){
+      $("main").textContent=yen(inAmt);
+      $("mainLabel").textContent="税込み金額（目安）";
+    } else {
+      $("main").textContent=yen(exAmt);
+      $("mainLabel").textContent="税抜き金額（目安）";
+    }
+
+    var roundLabel={floor:"切り捨て",round:"四捨五入",ceil:"切り上げ"}[rounding];
+    $("res").style.display="block";
+    $("res").__data={ex:yen(exAmt),tax:yen(tax),inc:yen(inAmt),rate:rate,round:roundLabel};
+    $("res").scrollIntoView({behavior:"smooth",block:"nearest"});
+  });
+
+  $("copy").addEventListener("click",function(){
+    var d=$("res").__data; if(!d)return;
+    var text="【消費税の計算】税率"+d.rate+"% / 端数"+d.round+"\n税抜き: "+d.ex+"\n消費税: "+d.tax+"\n税込み: "+d.inc+"\n※端数処理の方法で実額と1円単位でずれる場合あり。";
+    if(navigator.clipboard){navigator.clipboard.writeText(text).then(function(){$("copy").textContent="コピーしました";setTimeout(function(){$("copy").textContent="結果をコピー";},1500);});}
+  });
+})();
+</script>
+</body>
+</html>
